@@ -1,45 +1,39 @@
 --[[ 
-    ULTIMATE TAS PLAYER - EXC PLAYBACK (MINIMIZE VERSION)
+    ULTIMATE TAS PLAYER - EXC PLAYBACK (AUTO HEIGHT & SMART DOWNLOAD)
     Repo: crystalknight-svg/cek
-    
-    FEATURES:
-    1. Minimize/Expand UI System (Icon Mode)
-    2. Clean Status (No CP counting text)
-    3. Loop & Speed Control Included
-    4. Coil & Sprint Fix Included
 ]]
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
-local CoreGui = game:GetService("CoreGui")
 local StarterGui = game:GetService("StarterGui")
+local TweenService = game:GetService("TweenService")
 
 local Plr = Players.LocalPlayer
 local Char = Plr.Character or Plr.CharacterAdded:Wait()
 local Root = Char:WaitForChild("HumanoidRootPart")
 local Hum = Char:WaitForChild("Humanoid")
 
--- === KONFIGURASI ===
+-- CONFIG
 local REPO_USER = "crystalknight-svg"
 local REPO_NAME = "cek"
 local BRANCH = "main" 
 local START_CP = 0    
-local END_CP = 49     
+local END_CP = 100    -- Tetap 100 agar script otomatis mendeteksi jumlah file
 
--- === DATA STORAGE & STATE ===
+-- STATE
 local TASDataCache = {} 
 local isCached = false  
 local isPlaying = false
 local isLooping = false 
+local isFlipped = false
 local PlaybackSpeed = 1 
-local SpeedList = {0.5, 0.75, 1, 2, 3}
-local SpeedIdx = 3 
-
+-- UPDATED SPEED LIST
+local SpeedList = {0.9, 1, 1.1, 1.2, 1.3, 1.5, 2, 3}
+local SpeedIdx = 2 -- Default ke '1' (index ke-2)
 local SavedCP = START_CP    
 local SavedFrame = 1        
 
--- === HELPER FUNCTION ===
 local function SendNotif(text)
     pcall(function()
         StarterGui:SetCore("SendNotification", {
@@ -50,23 +44,27 @@ local function SendNotif(text)
     end)
 end
 
--- === GUI SETUP ===
+-- GUI SETUP
 local ScreenGui = Instance.new("ScreenGui")
 local MainFrame = Instance.new("Frame")
-local OpenIcon = Instance.new("TextButton") -- Ikon Kecil
-local MinBtn = Instance.new("TextButton")   -- Tombol Minimize
+local OpenIcon = Instance.new("TextButton")
+local Header = Instance.new("Frame")
+local MinBtn = Instance.new("TextButton")
 local Title = Instance.new("TextLabel")
-local StartBtn = Instance.new("TextButton")
-local StopBtn = Instance.new("TextButton")
-local ResetBtn = Instance.new("TextButton")
-local LoopBtn = Instance.new("TextButton")  
-local SpeedBtn = Instance.new("TextButton") 
+local Content = Instance.new("Frame")
+local StatusFrame = Instance.new("Frame")
 local StatusLbl = Instance.new("TextLabel")
 local ProgressBar = Instance.new("Frame")
 local ProgressFill = Instance.new("Frame")
-local UICorner = Instance.new("UICorner")
+local ButtonContainer = Instance.new("Frame")
+local StartBtn = Instance.new("TextButton")
+local StopBtn = Instance.new("TextButton")
+local ControlRow = Instance.new("Frame")
+local LoopBtn = Instance.new("TextButton")
+local SpeedBtn = Instance.new("TextButton")
+local FlipBtn = Instance.new("TextButton")
+local ResetBtn = Instance.new("TextButton")
 
--- Setup GUI Visuals
 ScreenGui.Name = "EXC_Playback_UI"
 if gethui then
     ScreenGui.Parent = gethui()
@@ -77,137 +75,185 @@ else
 end
 ScreenGui.ResetOnSpawn = false
 
--- 1. OPEN ICON (Muncul saat di-minimize)
+-- Open Icon
 OpenIcon.Name = "OpenIcon"
 OpenIcon.Parent = ScreenGui
-OpenIcon.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
-OpenIcon.Position = UDim2.new(0.02, 0, 0.9, 0) -- Pojok kiri bawah
-OpenIcon.Size = UDim2.new(0, 50, 0, 50)
-OpenIcon.Visible = false -- Hidden by default
+OpenIcon.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+OpenIcon.Position = UDim2.new(0.02, 0, 0.88, 0)
+OpenIcon.Size = UDim2.new(0, 48, 0, 48)
+OpenIcon.Visible = false
 OpenIcon.Font = Enum.Font.GothamBold
-OpenIcon.Text = "EXC"
+OpenIcon.Text = "▶"
 OpenIcon.TextColor3 = Color3.fromRGB(255, 255, 255)
-OpenIcon.TextSize = 14
-OpenIcon.Draggable = true
+OpenIcon.TextSize = 20
 OpenIcon.Active = true
-Instance.new("UICorner", OpenIcon).CornerRadius = UDim.new(0, 25) -- Bulat
-Instance.new("UIStroke", OpenIcon).Color = Color3.fromRGB(255,255,255)
-OpenIcon.UIStroke.Thickness = 2
-OpenIcon.UIStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+OpenIcon.Draggable = true
+local iconCorner = Instance.new("UICorner", OpenIcon)
+iconCorner.CornerRadius = UDim.new(0, 14)
+local iconStroke = Instance.new("UIStroke", OpenIcon)
+iconStroke.Color = Color3.fromRGB(255, 255, 255)
+iconStroke.Thickness = 2
+iconStroke.Transparency = 0.8
 
--- 2. MAIN FRAME
+-- Main Frame
 MainFrame.Name = "MainFrame"
 MainFrame.Parent = ScreenGui
-MainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-MainFrame.Position = UDim2.new(0.5, -110, 0.5, -135)
-MainFrame.Size = UDim2.new(0, 220, 0, 290)
+MainFrame.BackgroundColor3 = Color3.fromRGB(32, 34, 37)
+MainFrame.Position = UDim2.new(0.5, -115, 0.5, -135)
+MainFrame.Size = UDim2.new(0, 230, 0, 270)
 MainFrame.Active = true
 MainFrame.Draggable = true
-UICorner.Parent = MainFrame
+MainFrame.BorderSizePixel = 0
+local mainCorner = Instance.new("UICorner", MainFrame)
+mainCorner.CornerRadius = UDim.new(0, 10)
+local mainStroke = Instance.new("UIStroke", MainFrame)
+mainStroke.Color = Color3.fromRGB(88, 101, 242)
+mainStroke.Thickness = 1.5
 
--- 3. MINIMIZE BUTTON (-)
-MinBtn.Parent = MainFrame
-MinBtn.BackgroundColor3 = Color3.fromRGB(231, 76, 60)
-MinBtn.Position = UDim2.new(1, -30, 0, 5) -- Pojok kanan atas frame
-MinBtn.Size = UDim2.new(0, 25, 0, 25)
-MinBtn.Font = Enum.Font.GothamBold
-MinBtn.Text = "-"
-MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-MinBtn.TextSize = 18
-Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 4)
+-- Header
+Header.Name = "Header"
+Header.Parent = MainFrame
+Header.BackgroundColor3 = Color3.fromRGB(47, 49, 54)
+Header.Size = UDim2.new(1, 0, 0, 42)
+Header.BorderSizePixel = 0
+local headerCorner = Instance.new("UICorner", Header)
+headerCorner.CornerRadius = UDim.new(0, 10)
 
-Title.Parent = MainFrame
+-- Title
+Title.Parent = Header
 Title.BackgroundTransparency = 1
-Title.Position = UDim2.new(0, 10, 0, 5)
-Title.Size = UDim2.new(0.8, 0, 0, 25)
+Title.Position = UDim2.new(0, 12, 0, 0)
+Title.Size = UDim2.new(0.7, 0, 1, 0)
 Title.Font = Enum.Font.GothamBold
-Title.Text = "EXC PLAYBACK" -- JUDUL BARU
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.TextSize = 20
+Title.Text = "EXC PLAYBACK"
+Title.TextColor3 = Color3.fromRGB(88, 101, 242)
+Title.TextSize = 15
 Title.TextXAlignment = Enum.TextXAlignment.Left
 
-StatusLbl.Parent = MainFrame
+-- Minimize Button
+MinBtn.Parent = Header
+MinBtn.BackgroundColor3 = Color3.fromRGB(237, 66, 69)
+MinBtn.Position = UDim2.new(1, -32, 0.5, -12)
+MinBtn.Size = UDim2.new(0, 24, 0, 24)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.Text = "—"
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.TextSize = 14
+local minCorner = Instance.new("UICorner", MinBtn)
+minCorner.CornerRadius = UDim.new(0, 5)
+
+-- Content Frame
+Content.Name = "Content"
+Content.Parent = MainFrame
+Content.BackgroundTransparency = 1
+Content.Position = UDim2.new(0, 0, 0, 42)
+Content.Size = UDim2.new(1, 0, 1, -42)
+
+-- Status Frame
+StatusFrame.Name = "StatusFrame"
+StatusFrame.Parent = Content
+StatusFrame.BackgroundColor3 = Color3.fromRGB(47, 49, 54)
+StatusFrame.Position = UDim2.new(0, 12, 0, 12)
+StatusFrame.Size = UDim2.new(1, -24, 0, 30)
+StatusFrame.BorderSizePixel = 0
+local statusCorner = Instance.new("UICorner", StatusFrame)
+statusCorner.CornerRadius = UDim.new(0, 6)
+
+StatusLbl.Parent = StatusFrame
 StatusLbl.BackgroundTransparency = 1
-StatusLbl.Position = UDim2.new(0, 0, 0, 30)
-StatusLbl.Size = UDim2.new(1, 0, 0, 20)
+StatusLbl.Size = UDim2.new(1, 0, 1, 0)
 StatusLbl.Font = Enum.Font.Gotham
-StatusLbl.Text = "Status: Ready" -- BERSIH
-StatusLbl.TextColor3 = Color3.fromRGB(180, 180, 180)
+StatusLbl.Text = "Ready to start"
+StatusLbl.TextColor3 = Color3.fromRGB(185, 187, 190)
 StatusLbl.TextSize = 11
 
 -- Progress Bar
-ProgressBar.Parent = MainFrame
-ProgressBar.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
-ProgressBar.Position = UDim2.new(0.1, 0, 0.18, 0)
-ProgressBar.Size = UDim2.new(0.8, 0, 0.03, 0)
+ProgressBar.Parent = Content
+ProgressBar.BackgroundColor3 = Color3.fromRGB(47, 49, 54)
+ProgressBar.Position = UDim2.new(0, 12, 0, 52)
+ProgressBar.Size = UDim2.new(1, -24, 0, 5)
 ProgressBar.BorderSizePixel = 0
+local progressCorner = Instance.new("UICorner", ProgressBar)
+progressCorner.CornerRadius = UDim.new(0, 2.5)
 
 ProgressFill.Parent = ProgressBar
-ProgressFill.BackgroundColor3 = Color3.fromRGB(0, 255, 128)
+ProgressFill.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
 ProgressFill.Size = UDim2.new(0, 0, 1, 0)
 ProgressFill.BorderSizePixel = 0
+local fillCorner = Instance.new("UICorner", ProgressFill)
+fillCorner.CornerRadius = UDim.new(0, 2.5)
 
--- BUTTON LAYOUT
-local btnHeight = 0.13
-local startY = 0.25
-local gap = 0.14
+-- Button Container
+ButtonContainer.Name = "ButtonContainer"
+ButtonContainer.Parent = Content
+ButtonContainer.BackgroundTransparency = 1
+ButtonContainer.Position = UDim2.new(0, 12, 0, 68)
+ButtonContainer.Size = UDim2.new(1, -24, 1, -80)
 
--- Start
-StartBtn.Parent = MainFrame
-StartBtn.BackgroundColor3 = Color3.fromRGB(46, 204, 113)
-StartBtn.Position = UDim2.new(0.1, 0, startY, 0)
-StartBtn.Size = UDim2.new(0.8, 0, btnHeight, 0)
-StartBtn.Font = Enum.Font.GothamBold
-StartBtn.Text = "START / RESUME"
-StartBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-StartBtn.TextSize = 13
-Instance.new("UICorner", StartBtn).CornerRadius = UDim.new(0, 6)
+local function createButton(name, text, color, position, size, parent)
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Parent = parent
+    btn.BackgroundColor3 = color
+    btn.Position = position
+    btn.Size = size
+    btn.Font = Enum.Font.GothamSemibold
+    btn.Text = text
+    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    btn.TextSize = 11
+    btn.BorderSizePixel = 0
+    btn.AutoButtonColor = false
+    local corner = Instance.new("UICorner", btn)
+    corner.CornerRadius = UDim.new(0, 6)
+    return btn
+end
 
--- Pause
-StopBtn.Parent = MainFrame
-StopBtn.BackgroundColor3 = Color3.fromRGB(241, 196, 15)
-StopBtn.Position = UDim2.new(0.1, 0, startY + gap, 0)
-StopBtn.Size = UDim2.new(0.8, 0, btnHeight, 0)
-StopBtn.Font = Enum.Font.GothamBold
-StopBtn.Text = "PAUSE"
-StopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-StopBtn.TextSize = 13
-Instance.new("UICorner", StopBtn).CornerRadius = UDim.new(0, 6)
+StartBtn = createButton("StartBtn", "START", Color3.fromRGB(67, 181, 129), 
+    UDim2.new(0, 0, 0, 0), UDim2.new(1, 0, 0, 36), ButtonContainer)
 
--- Loop
-LoopBtn.Parent = MainFrame
-LoopBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 100)
-LoopBtn.Position = UDim2.new(0.1, 0, startY + (gap * 2), 0)
-LoopBtn.Size = UDim2.new(0.38, 0, btnHeight, 0)
-LoopBtn.Font = Enum.Font.GothamBold
-LoopBtn.Text = "LOOP: OFF"
-LoopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-LoopBtn.TextSize = 11
-Instance.new("UICorner", LoopBtn).CornerRadius = UDim.new(0, 6)
+StopBtn = createButton("StopBtn", "PAUSE", Color3.fromRGB(250, 166, 26), 
+    UDim2.new(0, 0, 0, 44), UDim2.new(1, 0, 0, 36), ButtonContainer)
 
--- Speed
-SpeedBtn.Parent = MainFrame
-SpeedBtn.BackgroundColor3 = Color3.fromRGB(52, 152, 219)
-SpeedBtn.Position = UDim2.new(0.52, 0, startY + (gap * 2), 0)
-SpeedBtn.Size = UDim2.new(0.38, 0, btnHeight, 0)
-SpeedBtn.Font = Enum.Font.GothamBold
-SpeedBtn.Text = "SPEED: 1x"
-SpeedBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SpeedBtn.TextSize = 11
-Instance.new("UICorner", SpeedBtn).CornerRadius = UDim.new(0, 6)
+-- Control Row
+ControlRow.Name = "ControlRow"
+ControlRow.Parent = ButtonContainer
+ControlRow.BackgroundTransparency = 1
+ControlRow.Position = UDim2.new(0, 0, 0, 88)
+ControlRow.Size = UDim2.new(1, 0, 0, 36)
 
--- Reset
-ResetBtn.Parent = MainFrame
-ResetBtn.BackgroundColor3 = Color3.fromRGB(231, 76, 60)
-ResetBtn.Position = UDim2.new(0.1, 0, startY + (gap * 3), 0)
-ResetBtn.Size = UDim2.new(0.8, 0, btnHeight, 0)
-ResetBtn.Font = Enum.Font.GothamBold
-ResetBtn.Text = "RESET"
-ResetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ResetBtn.TextSize = 13
-Instance.new("UICorner", ResetBtn).CornerRadius = UDim.new(0, 6)
+LoopBtn = createButton("LoopBtn", "LOOP", Color3.fromRGB(114, 137, 218), 
+    UDim2.new(0, 0, 0, 0), UDim2.new(0.32, -3, 1, 0), ControlRow)
 
--- === LOGIKA MINIMIZE / EXPAND ===
+SpeedBtn = createButton("SpeedBtn", "1x", Color3.fromRGB(114, 137, 218), 
+    UDim2.new(0.34, 0, 0, 0), UDim2.new(0.32, -3, 1, 0), ControlRow)
+
+FlipBtn = createButton("FlipBtn", "FLIP", Color3.fromRGB(114, 137, 218), 
+    UDim2.new(0.68, 0, 0, 0), UDim2.new(0.32, 0, 1, 0), ControlRow)
+
+ResetBtn = createButton("ResetBtn", "RESET", Color3.fromRGB(237, 66, 69), 
+    UDim2.new(0, 0, 0, 132), UDim2.new(1, 0, 0, 36), ButtonContainer)
+
+-- Button Hover Effects
+local function addHoverEffect(btn, hoverColor)
+    local originalColor = btn.BackgroundColor3
+    btn.MouseEnter:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = hoverColor}):Play()
+    end)
+    btn.MouseLeave:Connect(function()
+        TweenService:Create(btn, TweenInfo.new(0.2), {BackgroundColor3 = originalColor}):Play()
+    end)
+end
+
+addHoverEffect(StartBtn, Color3.fromRGB(77, 191, 139))
+addHoverEffect(StopBtn, Color3.fromRGB(255, 176, 36))
+addHoverEffect(LoopBtn, Color3.fromRGB(124, 147, 228))
+addHoverEffect(SpeedBtn, Color3.fromRGB(124, 147, 228))
+addHoverEffect(FlipBtn, Color3.fromRGB(124, 147, 228))
+addHoverEffect(ResetBtn, Color3.fromRGB(247, 76, 79))
+addHoverEffect(MinBtn, Color3.fromRGB(247, 76, 79))
+addHoverEffect(OpenIcon, Color3.fromRGB(98, 111, 252))
+
+-- Minimize/Expand Logic
 MinBtn.MouseButton1Click:Connect(function()
     MainFrame.Visible = false
     OpenIcon.Visible = true
@@ -218,8 +264,7 @@ OpenIcon.MouseButton1Click:Connect(function()
     OpenIcon.Visible = false
 end)
 
--- === FUNGSI LOGIKA UTAMA ===
-
+-- CORE FUNCTIONS
 local function UpdateProgress(current, total)
     local percentage = current / total
     ProgressFill:TweenSize(UDim2.new(percentage, 0, 1, 0), "Out", "Quad", 0.1)
@@ -229,15 +274,12 @@ local function GetURL(index)
     return string.format("https://raw.githubusercontent.com/%s/%s/%s/cp_%d.json", REPO_USER, REPO_NAME, BRANCH, index)
 end
 
--- [COIL FIX]
 local function ResetCharacter()
     if Hum then
         Hum.PlatformStand = false 
         Hum.AutoRotate = true     
-        -- WalkSpeed tidak disentuh
         Hum:ChangeState(Enum.HumanoidStateType.Running)
     end
-    
     if Root then
         Root.Anchored = false     
         Root.AssemblyLinearVelocity = Vector3.zero 
@@ -245,7 +287,6 @@ local function ResetCharacter()
     end
 end
 
--- [SMART RESUME]
 local function FindClosestPoint()
     local myPos = Root.Position
     local bestCP = SavedCP
@@ -253,7 +294,7 @@ local function FindClosestPoint()
     local bestPos = myPos
     local minDist = math.huge
     
-    StatusLbl.Text = "Scanning..." -- Simple Text
+    StatusLbl.Text = "Scanning position..."
     
     for i = START_CP, END_CP do
         local data = TASDataCache[i]
@@ -285,7 +326,7 @@ local function WalkToTarget(targetPos)
     local oldSpeed = Hum.WalkSpeed 
     Hum.WalkSpeed = 50 
     
-    StatusLbl.Text = "Resuming..." -- Simple Text
+    StatusLbl.Text = "Moving to position..."
     
     while isPlaying do
         local dist = (Root.Position - targetPos).Magnitude
@@ -303,12 +344,12 @@ local function WalkToTarget(targetPos)
     Hum.WalkSpeed = oldSpeed 
 end
 
--- === STEP 1: DOWNLOADER ===
+-- SMART DOWNLOAD FUNCTION
 local function DownloadData()
-    local totalFiles = (END_CP - START_CP) + 1
     local count = 0
+    local visualTotal = 10 
     
-    StatusLbl.Text = "Downloading..." -- Simple Text
+    StatusLbl.Text = "Downloading data..."
     StartBtn.Text = "DOWNLOADING..."
     
     for i = START_CP, END_CP do
@@ -320,16 +361,21 @@ local function DownloadData()
             
             if success then
                 TASDataCache[i] = HttpService:JSONDecode(response)
+                visualTotal = i + 1
             else
-                warn("Gagal download CP_" .. i)
-                task.wait(0.5)
-                TASDataCache[i] = {}
+                if i == START_CP then
+                    warn("No files found at all starting from CP_"..i)
+                    return false
+                else
+                    warn("Data ended at CP_" .. (i-1))
+                    END_CP = i - 1 
+                    break 
+                end
             end
         end
         
         count = count + 1
-        UpdateProgress(count, totalFiles)
-        -- StatusLbl.Text = "Caching..." -- Tidak perlu spam update
+        UpdateProgress(count, visualTotal + 1)
         task.wait() 
     end
     
@@ -337,22 +383,17 @@ local function DownloadData()
     return true
 end
 
--- === STEP 2: PLAYER ===
 local function RunPlayback()
-    StartBtn.Text = "PLAYING..."
-    StatusLbl.Text = "Status: Playing..." -- CLEAN STATUS
+    StartBtn.Text = "PLAYING"
+    StatusLbl.Text = "Playing..."
     
-    -- Smart Resume
     local foundCP, foundFrame, foundPos, dist = FindClosestPoint()
     if dist > 5 then WalkToTarget(foundPos) end
     SavedCP = foundCP
     SavedFrame = foundFrame
     
-    -- Main Loop
     while isPlaying do
-        
-        -- Update status sekali saja jika perlu, jangan di dalam loop frame
-        StatusLbl.Text = "Status: Playing..." 
+        StatusLbl.Text = "Playing..."
         
         if isPlaying then
             Root.Anchored = false
@@ -367,9 +408,6 @@ local function RunPlayback()
                 local data = TASDataCache[i]
                 if not data then continue end
                 
-                -- HAPUS TULISAN CP PENGHITUNG
-                -- StatusLbl.Text = ... (DIHILANGKAN)
-                
                 for f = SavedFrame, #data do
                     if not isPlaying then break end
                     SavedFrame = f 
@@ -377,14 +415,34 @@ local function RunPlayback()
                     local frame = data[f]
                     if not Char or not Root then isPlaying = false break end
 
-                    -- Set Posisi
-                    if frame.HIP then Hum.HipHeight = frame.HIP end
-                    local posX, posY, posZ = frame.POS.x, frame.POS.y, frame.POS.z
+                    --[[ AUTO HEIGHT FIX ]]--
+                    -- Alih-alih memaksa HipHeight dari file, kita hitung selisihnya
+                    -- dan sesuaikan posisi Y karakter agar tidak tenggelam.
+                    
+                    local recordedHip = frame.HIP or 2 -- HipHeight dari data (default 2)
+                    local currentHip = Hum.HipHeight   -- HipHeight karakter saat ini
+                    if currentHip <= 0 then currentHip = 2 end
+                    
+                    -- Hitung selisih tinggi agar kaki tetap di tanah
+                    local heightDiff = currentHip - recordedHip
+                    
+                    local posX = frame.POS.x
+                    local posY = frame.POS.y + heightDiff -- ADJUSTED Y
+                    local posZ = frame.POS.z
+                    
                     local rotY = frame.ROT or 0
+                    
+                    if isFlipped then
+                        rotY = rotY + math.pi 
+                    end
+                    
                     Root.CFrame = CFrame.new(posX, posY, posZ) * CFrame.Angles(0, rotY, 0)
 
                     if frame.VEL then
                         local vel = Vector3.new(frame.VEL.x, frame.VEL.y, frame.VEL.z)
+                        if isFlipped then
+                            vel = Vector3.new(-vel.X, vel.Y, -vel.Z)
+                        end
                         Root.AssemblyLinearVelocity = vel
                     end
 
@@ -397,7 +455,6 @@ local function RunPlayback()
                         end
                     end
 
-                    -- === LOGIKA SPEED ===
                     if PlaybackSpeed >= 1 then
                         if f % math.floor(PlaybackSpeed) == 0 then
                             RunService.Heartbeat:Wait()
@@ -414,20 +471,19 @@ local function RunPlayback()
             end
         end
 
-        -- === LOGIKA LOOPING ===
         if isPlaying then
             if isLooping then
                 SavedCP = START_CP
                 SavedFrame = 1
-                SendNotif("Looping...")
+                SendNotif("Looping playback...")
             else
                 isPlaying = false
                 StartBtn.Text = "REPLAY"
-                StatusLbl.Text = "Finished" -- Simple Text
+                StatusLbl.Text = "Finished"
                 SavedCP = START_CP
                 SavedFrame = 1
                 ResetCharacter()
-                SendNotif("EXC Playback Finished!")
+                SendNotif("Playback finished!")
                 break 
             end
         else
@@ -436,33 +492,41 @@ local function RunPlayback()
     end
     
     if not isPlaying and StatusLbl.Text ~= "Finished" then
-        StatusLbl.Text = "Status: Paused" 
+        StatusLbl.Text = "Paused"
         StartBtn.Text = "RESUME"
         ResetCharacter()
     end
 end
 
--- === CONTROL LOGIC ===
-
--- Toggle Loop
+-- BUTTON HANDLERS
 LoopBtn.MouseButton1Click:Connect(function()
     isLooping = not isLooping
     if isLooping then
-        LoopBtn.Text = "LOOP: ON"
-        LoopBtn.BackgroundColor3 = Color3.fromRGB(46, 204, 113) 
+        LoopBtn.BackgroundColor3 = Color3.fromRGB(67, 181, 129)
+        LoopBtn.Text = "LOOP ✓"
     else
-        LoopBtn.Text = "LOOP: OFF"
-        LoopBtn.BackgroundColor3 = Color3.fromRGB(100, 100, 100) 
+        LoopBtn.BackgroundColor3 = Color3.fromRGB(114, 137, 218)
+        LoopBtn.Text = "LOOP"
     end
 end)
 
--- Toggle Speed
 SpeedBtn.MouseButton1Click:Connect(function()
     SpeedIdx = SpeedIdx + 1
     if SpeedIdx > #SpeedList then SpeedIdx = 1 end
-    
     PlaybackSpeed = SpeedList[SpeedIdx]
-    SpeedBtn.Text = "SPEED: " .. PlaybackSpeed .. "x"
+    SpeedBtn.Text = PlaybackSpeed .. "x"
+end)
+
+FlipBtn.MouseButton1Click:Connect(function()
+    isFlipped = not isFlipped
+    if isFlipped then
+        FlipBtn.BackgroundColor3 = Color3.fromRGB(67, 181, 129)
+        FlipBtn.Text = "FLIP ✓"
+    else
+        FlipBtn.BackgroundColor3 = Color3.fromRGB(114, 137, 218)
+        FlipBtn.Text = "FLIP"
+    end
+    SendNotif(isFlipped and "Flip: Character walks backward" or "Flip disabled")
 end)
 
 StartBtn.MouseButton1Click:Connect(function()
@@ -478,7 +542,7 @@ StartBtn.MouseButton1Click:Connect(function()
             local downloadSuccess = DownloadData()
             if not downloadSuccess then 
                 isPlaying = false 
-                StatusLbl.Text = "Failed"
+                StatusLbl.Text = "Download failed"
                 StartBtn.Text = "RETRY"
                 ResetCharacter()
                 return 
@@ -507,9 +571,10 @@ ResetBtn.MouseButton1Click:Connect(function()
     
     ResetCharacter()
     
-    StatusLbl.Text = "Ready"
-    StartBtn.Text = "START NEW"
+    StatusLbl.Text = "Ready to start"
+    StartBtn.Text = "START"
     UpdateProgress(0, 1)
+    SendNotif("Playback reset")
 end)
 
-SendNotif("EXC Playback Loaded!")
+SendNotif("EXC Playback loaded!")
